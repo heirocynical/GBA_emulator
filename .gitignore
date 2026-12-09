@@ -1,0 +1,5 @@
+roms/
+build/
+saves/
+*.sav
+*.save
