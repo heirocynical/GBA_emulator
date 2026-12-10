@@ -12,9 +12,11 @@ class MBC {
 
     MBC(uint8_t *rom);
     MBC(uint8_t *rom, uint8_t *ram, int rom_banks_count, int ram_banks_count);
-    virtual ~MBC() = default;
     virtual uint8_t read_byte(uint16_t address) = 0;
     virtual void write_byte(uint16_t address, uint8_t value) = 0;
+
+    // Put the bank registers back to their power-on values (cartridge RAM contents are kept)
+    virtual void reset() {}
 };
 
 class MBC0 : public MBC {
@@ -34,6 +36,12 @@ class MBC1 : public MBC {
     using MBC::MBC;
     uint8_t read_byte(uint16_t address);
     void write_byte(uint16_t address, uint8_t value);
+    void reset() override {
+        ram_enabled = false;
+        mode = false;
+        rom_bank = 1;
+        ram_bank = 0;
+    }
 };
 
 class MBC1M : public MBC1 {

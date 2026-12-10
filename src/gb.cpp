@@ -1,5 +1,7 @@
 #include "gb.h"
-#include "menu.h"
+
+#include <cstring>
+#include <new>
 
 void GB::init(std::string rom, bool no_bootrom, std::string bootrom, std::string save_file, bool debug, bool sound,
               bool headless) {
@@ -8,33 +10,7 @@ void GB::init(std::string rom, bool no_bootrom, std::string bootrom, std::string
 }
 
 void GB::init(Cartridge *cartridge, bool no_bootrom, std::string bootrom, bool debug, bool sound, bool headless) {
-    opts.no_bootrom = no_bootrom;
-    opts.bootrom = bootrom;
-    opts.debug = debug;
-    opts.sound = sound;
-    opts.headless = headless;
-
-    status.debug = debug;
-    status.soundAvailable = sound && !headless;
-
-    build_core(cartridge);
-
-    if (!headless) {
-        if (debug)
-            renderer = new DebugRenderer(&status, cpu, ppu, &registers, interrupts, mmu);
-        else
-            renderer = new Renderer(&status, cpu, ppu, &registers, interrupts, mmu);
-        renderer->init();
-    }
-
-    status.isRunning = true;
-}
-
-// Creates everything except the window/renderer, which survives a reload
-void GB::build_core(Cartridge *cart) {
-    registers = Registers();
-
-    cartridge = cart;
+    this->cartridge = cartridge;
     mmu = new MMU(cartridge);
 
     interrupts = new Interrupts(&registers, mmu);
@@ -42,90 +18,90 @@ void GB::build_core(Cartridge *cart) {
     cpu = new CPU(&registers, interrupts, timer, mmu);
     ppu = new PPU(&registers, interrupts, mmu);
     mmu->timer = timer;
-    apu = new APU(&status, mmu, !opts.sound || opts.headless);
+    apu = new APU(&status, mmu, !sound || headless);
+    status.debug = debug;
+    status.audioAvailable = sound && !headless;
+    no_bootrom_option = no_bootrom;
+    bootrom_option = bootrom;
 
-    if (!opts.headless)
+    if (!headless) {
         joypad = new Joypad(&status, interrupts, mmu);
 
-    if (opts.no_bootrom)
+        if (debug)
+            renderer = new DebugRenderer(&status, cpu, ppu, &registers, interrupts, mmu);
+        else
+            renderer = new Renderer(&status, cpu, ppu, &registers, interrupts, mmu);
+        renderer->init();
+    }
+
+    if (no_bootrom)
         cpu->no_bootrom_init();
-    else if (!opts.bootrom.empty())
-        mmu->load_boot_rom(opts.bootrom);
+    else if (!bootrom.empty())
+        mmu->load_boot_rom(bootrom);
+    else
+        mmu->load_default_boot_rom();
+
+    status.isRunning = true;
+}
+
+// Resets the console like pressing the reset button: CPU, memory, graphics, timer and cartridge
+// bank registers start over, but the cartridge's save RAM is kept. The components are rebuilt in
+// place (same addresses), so every pointer the other classes hold stays valid.
+void GB::reset() {
+    if (cartridge->mbc)
+        cartridge->mbc->reset();
+
+    mmu->~MMU();
+    new (mmu) MMU(cartridge);
+    std::memset(mmu->memory, 0, sizeof(mmu->memory));
+
+    registers.af = 0;
+    registers.bc = 0;
+    registers.de = 0;
+    registers.hl = 0;
+    registers.sp = 0;
+    registers.pc = 0;
+
+    interrupts->~Interrupts();
+    new (interrupts) Interrupts(&registers, mmu);
+    interrupts->set_master_flag(false);
+
+    timer->~Timer();
+    new (timer) Timer(interrupts);
+    mmu->timer = timer;
+
+    ppu->~PPU();
+    new (ppu) PPU(&registers, interrupts, mmu);
+
+    // Silence the sound channels
+    apu->ch1.enabled = false;
+    apu->ch2.enabled = false;
+    apu->wave.enabled = false;
+    apu->noise.enabled = false;
+
+    if (no_bootrom_option)
+        cpu->no_bootrom_init();
+    else if (!bootrom_option.empty())
+        mmu->load_boot_rom(bootrom_option);
     else
         mmu->load_default_boot_rom();
 }
 
-void GB::destroy_core() {
-    delete apu;  // first: closes the audio device so its thread stops reading the MMU
-    delete joypad;
-    delete cpu;
-    delete ppu;
-    delete timer;
-    delete interrupts;
-    delete mmu;
-    delete cartridge;
-
-    apu = nullptr;
-    joypad = nullptr;
-    cpu = nullptr;
-    ppu = nullptr;
-    timer = nullptr;
-    interrupts = nullptr;
-    mmu = nullptr;
-    cartridge = nullptr;
-}
-
-void GB::reload() {
-    std::string rom = cartridge->rom_path;
-    std::string save = cartridge->save_path;
-
-    destroy_core();
-    build_core(new Cartridge(rom, save));
-
-    // The window and renderer are kept, so point them at the new emulator objects
-    if (renderer) {
-        renderer->cpu = cpu;
-        renderer->ppu = ppu;
-        renderer->interrupts = interrupts;
-        renderer->mmu = mmu;
-    }
-}
-
-void GB::handle_menu_action() {
-    MenuAction action = status.pendingAction;
-    status.pendingAction = MENU_NONE;
-
-    switch (action) {
-        case MENU_SAVE:
-            if (cartridge->ram_size == 0)
-                status.menuMessage = "No save RAM";
-            else
-                status.menuMessage = cartridge->write_save_state() ? "Saved!" : "Save failed";
-            status.menuMessageFrames = 120;
-            break;
-        case MENU_RELOAD:
-            reload();
-            status.menuOpen = false;
-            break;
-        case MENU_QUIT:
-            status.isRunning = false;
-            break;
-        default:
-            break;
-    }
-}
-
 bool GB::run_step() {
+    if (status.requestReset) {
+        status.requestReset = false;
+        reset();
+    }
+
     mmu->clock.t_instr = 0;
 
-    // The menu pauses the game just like the debug pause does
-    bool paused = status.isPaused || status.menuOpen;
-
-    if (!paused || status.doStep) {
+    if (!status.isPaused || status.doStep) {
         bool interrupted = interrupts->check();
         if (!interrupted)
             cpu->step();
         ppu->step();
+        if (apu)
+            apu->step(mmu->clock.t_instr);
     }
 
     status.doStep = false;
@@ -133,12 +109,7 @@ bool GB::run_step() {
     if (joypad)
         joypad->check(mmu->clock.t_instr);
 
-    if (status.pendingAction != MENU_NONE)
-        handle_menu_action();
-
-    paused = status.isPaused || status.menuOpen;
-
-    if (renderer && (ppu->can_render || paused)) {
+    if (renderer && (ppu->can_render || status.isPaused)) {
         renderer->render();
         ppu->can_render = false;
         return true;

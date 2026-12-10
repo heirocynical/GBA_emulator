@@ -27,6 +27,13 @@ class Joypad {
 
     void update_joypad_memory();
 
+    // In-game menu
+    void open_menu();
+    void close_menu();
+    void show_message(const std::string& text);
+    void handle_menu_key(SDL_Keycode key);
+    void run_menu_item(int index);
+
    public:
     Joypad(Status* status, Interrupts* interrupts, MMU* mmu);
 

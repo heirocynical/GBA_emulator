@@ -1,5 +1,3 @@
-#pragma once
-
 #include "cpu.h"
 #include "ppu.h"
 #include "apu.h"
@@ -34,30 +32,18 @@ class GB {
     Renderer *renderer = nullptr;
     Joypad *joypad = nullptr;
     Cartridge *cartridge = nullptr;
-    
+
+    // Boot options, remembered so reset() can start the game the same way
+    bool no_bootrom_option = false;
+    std::string bootrom_option;
+
     // TODO: Remove the headless parameter
     void init(std::string rom, bool no_bootrom = false, std::string bootrom = "", std::string save_file = "",
               bool debug = false, bool sound = false, bool headless = false);
     void init(Cartridge *cartridge, bool no_bootrom = false, std::string bootrom = "", bool debug = false,
               bool sound = false, bool headless = false);
+    void reset();
     bool run_step();
     void run();
     void run_until_next_frame();
-
-    // Restart the game from its ROM (loads the last save, if there is one)
-    void reload();
-
-   private:
-    // Remembered from init() so reload() can rebuild the emulator the same way
-    struct Options {
-        bool no_bootrom = false;
-        std::string bootrom;
-        bool debug = false;
-        bool sound = false;
-        bool headless = false;
-    } opts;
-
-    void build_core(Cartridge *cartridge);
-    void destroy_core();
-    void handle_menu_action();
 };

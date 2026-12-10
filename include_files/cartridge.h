@@ -12,8 +12,6 @@
 class Cartridge {
    public:
     std::string rom_title;
-    std::string rom_path;   // where the ROM was loaded from (used by Reload)
-    std::string save_path;  // save file loaded at start / written by the last Save
     bool cgb_game = false;
     uint8_t mbc_type = 0x0;
 
@@ -24,10 +22,8 @@ class Cartridge {
 
     int rom_banks_count = 0;
     int ram_banks_count = 0;
-    int ram_size = 0;  // size of the save RAM in bytes
 
     Cartridge(std::string rom, std::string save_file = "");
-    ~Cartridge();
 
     void load_game_rom(std::string location);
     void detect_mbc_type(uint8_t type);
@@ -36,8 +32,13 @@ class Cartridge {
     uint8_t mbc_read(uint16_t address) { return mbc->read_byte(address); };
     void mbc_write(uint16_t address, uint8_t value) { mbc->write_byte(address, value); };
 
-    void load_save_state(std::string save_file);
+    // Size in bytes of the cartridge's battery-backed RAM (0 if the game has none)
+    size_t ram_size() const;
+
+    // Save files hold a 16-byte title followed by the cartridge RAM
+    bool load_save_state(std::string save_file);
     bool write_save_state();
+    std::string latest_save_file();  // newest file in saves/ for this game, or "" if none
 
     void printInfo();
 };
