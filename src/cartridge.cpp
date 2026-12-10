@@ -1,5 +1,30 @@
 #include "cartridge.h"
 
+#include <algorithm>
+#include <cctype>
+#include <ctime>
+#include <iomanip>
+#include <system_error>
+#include <vector>
+
+// The ROM title is 15 bytes in the cartridge header and often contains zero bytes.
+// Save files store it in a fixed 16-byte field so a save can be matched to its game.
+static void make_title_field(const std::string &rom_title, char out[16]) {
+    std::memset(out, 0, 16);
+    std::memcpy(out, rom_title.data(), std::min<size_t>(rom_title.size(), 15));
+}
+
+// Title made safe to use inside a file name
+static std::string safe_title(const std::string &rom_title) {
+    std::string name;
+    for (char c : rom_title) {
+        if (c == '\0')
+            break;
+        name += (std::isalnum(static_cast<unsigned char>(c)) || c == '-') ? c : '_';
+    }
+    return name.empty() ? "game" : name;
+}
+
 Cartridge::Cartridge(std::string rom, std::string save_file) {
     load_game_rom(rom);
     load_save_state(save_file);
@@ -21,7 +46,7 @@ void Cartridge::load_game_rom(std::string location) {
 
     rom_banks_count = size / 0x4000;
     ram_banks_count = get_ram_banks_count(memory[0x149]);
-    ram = new uint8_t[ram_banks_count * 0x2000];
+    ram = new uint8_t[ram_banks_count * 0x2000]();
 
     rom_title = std::string(memory + 0x134, memory + 0x143);
     cgb_game = memory[0x143] == 0x80 || memory[0x143] == 0xC0;
@@ -55,7 +80,7 @@ void Cartridge::detect_mbc_type(uint8_t type) {
         }
         case 0x05:
         case 0x06:
-            ram = new uint8_t[0x200];
+            ram = new uint8_t[0x200]();
             mbc = new MBC2(memory, ram, rom_banks_count, 0);
             break;
         case 0x0F:
@@ -105,52 +130,136 @@ int Cartridge::get_ram_banks_count(uint8_t type) {
     }
 }
 
-void Cartridge::load_save_state(std::string save_file) {
-    if (save_file.empty())
-        return;
-
-    std::ifstream SAVE(save_file, std::ios::binary);
-    SAVE.seekg(0, std::ios::end);
-
-    long size = SAVE.tellg();
-    if (size != (0x7f * 0x2000 + sizeof(rom_title))) {
-        std::cout << "Save file possibly corrupted. Save not loaded." << std::endl;
-        return;
-    }
-
-    char save_title[16];
-    SAVE.seekg(0, std::ios::beg);
-    SAVE.read((char *)save_title, sizeof(save_title));
-    std::cout << "Save file " << save_title << std::endl;
-    if (rom_title != save_title) {
-        std::cout << "This save file is not for this rom. Save not loaded." << std::endl;
-        return;
-    }
-    SAVE.seekg(sizeof(save_title));
-    SAVE.read((char *)ram, 0x7f * 0x2000);
-
-    std::cout << "Save file loaded successfully" << std::endl;
+size_t Cartridge::ram_size() const {
+    if (mbc_type == 0x05 || mbc_type == 0x06)  // MBC2 has 512 half-bytes built in
+        return 0x200;
+    return static_cast<size_t>(ram_banks_count) * 0x2000;
 }
 
-void Cartridge::write_save_state() {
-    std::filesystem::create_directory("saves");
+bool Cartridge::load_save_state(std::string save_file) {
+    if (save_file.empty())
+        return false;
+
+    const size_t size = ram_size();
+    if (size == 0) {
+        std::cout << "This game has no save RAM. Save not loaded." << std::endl;
+        return false;
+    }
+
+    std::ifstream SAVE(save_file, std::ios::binary);
+    if (!SAVE) {
+        std::cout << "Could not open the save file. Save not loaded." << std::endl;
+        return false;
+    }
+
+    SAVE.seekg(0, std::ios::end);
+    std::streamoff file_size = SAVE.tellg();
+    if (file_size != static_cast<std::streamoff>(16 + size)) {
+        std::cout << "Save file possibly corrupted. Save not loaded." << std::endl;
+        return false;
+    }
+
+    char title[16];
+    char save_title[16];
+    make_title_field(rom_title, title);
+
+    SAVE.seekg(0, std::ios::beg);
+    SAVE.read(save_title, sizeof(save_title));
+    if (!SAVE || std::memcmp(title, save_title, sizeof(title)) != 0) {
+        std::cout << "This save file is not for this rom. Save not loaded." << std::endl;
+        return false;
+    }
+
+    // Read everything first so a failed read cannot leave the RAM half overwritten
+    std::vector<uint8_t> data(size);
+    SAVE.read(reinterpret_cast<char *>(data.data()), size);
+    if (!SAVE) {
+        std::cout << "Could not read the save file. Save not loaded." << std::endl;
+        return false;
+    }
+    std::memcpy(ram, data.data(), size);
+
+    std::cout << "Save file loaded successfully" << std::endl;
+    return true;
+}
+
+bool Cartridge::write_save_state() {
+    const size_t size = ram_size();
+    if (size == 0) {
+        std::cout << "This game has no save RAM. Nothing to save." << std::endl;
+        return false;
+    }
+
+    std::error_code ec;
+    std::filesystem::create_directories("saves", ec);
 
     auto t = std::time(nullptr);
-    auto tm = *std::localtime(&t);
+    std::tm tm = *std::localtime(&t);
     std::ostringstream oss;
-    oss << "saves/" << rom_title << "_" << std::put_time(&tm, "%d-%m-%Y %H-%M-%S") << ".save";
+    oss << "saves/" << safe_title(rom_title) << "_" << std::put_time(&tm, "%Y-%m-%d_%H-%M-%S") << ".save";
     std::string filename = oss.str();
 
-    std::ofstream out(filename, std::ios_base::binary);
+    std::ofstream out(filename, std::ios::binary);
+    if (!out) {
+        std::cout << "Could not create " << filename << std::endl;
+        return false;
+    }
 
-    size_t title_length = rom_title.size();
-    out.write(reinterpret_cast<const char *>(&title_length), sizeof(title_length));
-    out.write(rom_title.c_str(), title_length);
-
-    // Write the RAM data
-    out.write(reinterpret_cast<const char *>(ram), sizeof(uint8_t) * (0x7f * 0x2000));
+    char title[16];
+    make_title_field(rom_title, title);
+    out.write(title, sizeof(title));
+    out.write(reinterpret_cast<const char *>(ram), size);
+    out.flush();
+    if (!out) {
+        std::cout << "Could not write " << filename << std::endl;
+        return false;
+    }
 
     std::cout << "Saved state to: " << filename << std::endl;
+    return true;
+}
+
+std::string Cartridge::latest_save_file() {
+    namespace fs = std::filesystem;
+
+    const size_t size = ram_size();
+    if (size == 0)
+        return "";
+
+    char title[16];
+    make_title_field(rom_title, title);
+
+    fs::path best;
+    fs::file_time_type best_time;
+    bool found = false;
+
+    std::error_code ec;
+    for (fs::directory_iterator it("saves", ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code entry_ec;
+        const fs::directory_entry &entry = *it;
+
+        if (!entry.is_regular_file(entry_ec) || entry.path().extension() != ".save")
+            continue;
+        if (entry.file_size(entry_ec) != 16 + size)
+            continue;
+
+        // Only use files that were saved by this game
+        std::ifstream file(entry.path(), std::ios::binary);
+        char file_title[16];
+        if (!file.read(file_title, sizeof(file_title)) || std::memcmp(title, file_title, sizeof(title)) != 0)
+            continue;
+
+        fs::file_time_type time = entry.last_write_time(entry_ec);
+        if (entry_ec)
+            continue;
+        if (!found || time > best_time) {
+            best = entry.path();
+            best_time = time;
+            found = true;
+        }
+    }
+
+    return found ? best.string() : "";
 }
 
 void Cartridge::printInfo() {

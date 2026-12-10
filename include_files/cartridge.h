@@ -15,13 +15,13 @@ class Cartridge {
     bool cgb_game = false;
     uint8_t mbc_type = 0x0;
 
-    MBC *mbc;
+    MBC *mbc = nullptr;
 
-    uint8_t *memory;
-    uint8_t *ram;
+    uint8_t *memory = nullptr;
+    uint8_t *ram = nullptr;
 
-    int rom_banks_count;
-    int ram_banks_count;
+    int rom_banks_count = 0;
+    int ram_banks_count = 0;
 
     Cartridge(std::string rom, std::string save_file = "");
 
@@ -32,8 +32,13 @@ class Cartridge {
     uint8_t mbc_read(uint16_t address) { return mbc->read_byte(address); };
     void mbc_write(uint16_t address, uint8_t value) { mbc->write_byte(address, value); };
 
-    void load_save_state(std::string save_file);
-    void write_save_state();
+    // Size in bytes of the cartridge's battery-backed RAM (0 if the game has none)
+    size_t ram_size() const;
+
+    // Save files hold a 16-byte title followed by the cartridge RAM
+    bool load_save_state(std::string save_file);
+    bool write_save_state();
+    std::string latest_save_file();  // newest file in saves/ for this game, or "" if none
 
     void printInfo();
 };

@@ -16,7 +16,7 @@ class Interrupts {
     MMU* mmu;
 
    public:
-    bool IME;
+    bool IME = false;
 
     Interrupts(Registers* registers, MMU* mmu);
 

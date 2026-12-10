@@ -8,6 +8,8 @@ CPU::CPU(Registers* registers, Interrupts* interrupts, Timer* timer, MMU* memory
     this->instructions = new InstructionSet(registers, interrupts, memory);
 }
 
+CPU::~CPU() { delete instructions; }
+
 void CPU::no_bootrom_init() {
     registers->a = 0x01;
     registers->f = 0xb0;

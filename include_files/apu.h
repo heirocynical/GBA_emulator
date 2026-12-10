@@ -37,8 +37,8 @@ struct Frequency {
 };
 
 struct FrameSequencer {
-    int frame_timer;
-    int frame_sequence;
+    int frame_timer = 0;
+    int frame_sequence = 0;
 
     int length_timer = 0;
 
@@ -87,7 +87,7 @@ struct Wave {
     Frequency frequency;
     uint8_t sample = 0;
 
-    bool enabled;
+    bool enabled = false;
 };
 
 struct Square {
@@ -96,7 +96,7 @@ struct Square {
     Frequency frequency;
 
     NRx1 nrx1;
-    bool enabled;
+    bool enabled = false;
 };
 
 struct Noise {
@@ -113,9 +113,9 @@ struct Noise {
     Frequency frequency;
 
     NRx1 nrx1;
-    uint16_t lfsr;
+    uint16_t lfsr = 0x7fff;
 
-    bool enabled;
+    bool enabled = false;
 };
 
 class APU {
@@ -137,17 +137,38 @@ class APU {
     Wave wave;
     Noise noise;
     Noise ch4;
+    // Sound output, driven by the emulation thread
+    SDL_AudioStream *stream = nullptr;
+    double cycles_per_sample = 4194304.0 / 44100.0;
+    double sample_acc = 0.0;
+    int ticks_in_sample = 0;
+    int sum_ch1 = 0, sum_ch2 = 0, sum_ch3 = 0, sum_ch4 = 0;
+    int16_t out_buf[256 * 2];
+    int out_count = 0;
+    int underruns = 0;  // how many times the sound queue ran dry (printed to the console)
+
+    void step(int cycles);
+    int16_t mix_sample(int sum1, int sum2, int sum3, int sum4, int ticks);
+    void prime_audio();
+    void flush_audio();
+
+    // Output mixer state (DC-blocking filter and fade in/out so pausing doesn't click)
+    float hp_prev_in = 0.0f;
+    float hp_prev_out = 0.0f;
+    float gain = 0.0f;
+
     // TODO: Remove the headless option
     APU(Status *status, MMU *mmu, bool headless = false);
 
     void init_audio();
 
-    uint8_t get_ch1_sample();
-    uint8_t get_ch2_sample();
-    uint8_t get_ch3_sample();
-    uint8_t get_ch4_sample();
+    uint8_t get_ch1_sample(bool load = true);
+    uint8_t get_ch2_sample(bool load = true);
+    uint8_t get_ch3_sample(bool load = true);
+    uint8_t get_ch4_sample(bool load = true);
 
-    uint8_t get_next_sample();
+    // Mixed, centred, 16-bit sample for the audio device
+    int16_t get_next_sample();
 
     void reset_ch1();
     void reset_ch2();
@@ -162,4 +183,3 @@ class APU {
     void envelope_action(Envelope *envelope, FrameSequencer *fs);
 };
 
-void audio_callback(void *, SDL_AudioStream *, int, int);

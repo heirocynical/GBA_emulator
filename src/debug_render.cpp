@@ -48,7 +48,7 @@ std::string to_hex_string(const unsigned int i) {
 
 void DebugRenderer::draw_background() {
     for (int i = 0; i <= 1023; i++) {
-        int tile = mmu->read_byte(0x9800 + i);
+        int tile = mmu->read_byte(0x9800 + i, false);
         if (!this->ppu->control->bgWindowDataSelect && tile < 128)
             tile += 256;
 
@@ -81,8 +81,8 @@ void DebugRenderer::draw_background() {
 
                     if (!colour_n)
                         continue;
-                    int xi = (mmu->read_byte(0xff43) + sprite.x + x) % 256;
-                    int yi = (mmu->read_byte(0xff42) + y_pos + y) % 256;
+                    int xi = (mmu->read_byte(0xff43, false) + sprite.x + x) % 256;
+                    int yi = (mmu->read_byte(0xff42, false) + y_pos + y) % 256;
                     int offset = 4 * (yi * background_width + xi);
 
                     if (offset >= background_pixels.size())
@@ -116,6 +116,13 @@ void DebugRenderer::draw_tilemap() {
 void DebugRenderer::draw_text(int x_pos, int y_pos, std::string text) {
     SDL_Color textColor = {0, 0, 0, 0};
     if (!font) {
+        // No font file found: use SDL's built-in 8x8 font instead, and drop the long binary
+        // part of a line (" (10101010)") so every line still fits in the window.
+        size_t cut = text.find(" (");
+        if (cut != std::string::npos)
+            text = text.substr(0, cut);
+        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+        SDL_RenderDebugText(renderer, (float)x_pos, (float)y_pos, text.c_str());
         return;
     }
     SDL_Surface *textSurface = TTF_RenderText_Solid(font, text.c_str(), 0, textColor);
@@ -135,7 +142,7 @@ void DebugRenderer::draw_status() {
     draw_text(viewport_width + 10, 20, "B: " + std::to_string(+registers->b));
     draw_text(viewport_width + 80, 20, "C: " + std::to_string(+registers->c));
 
-    draw_text(viewport_width + 30, 40, "H: " + std::to_string(+registers->c));
+    draw_text(viewport_width + 30, 40, "H: " + std::to_string(+registers->h));
     draw_text(viewport_width + 80, 40, "L: " + std::to_string(+registers->l));
 
     draw_text(viewport_width + 30, 60, "SP: " + std::to_string(+registers->sp));
@@ -147,26 +154,26 @@ void DebugRenderer::draw_status() {
     draw_text(viewport_width + 80, 120, "HALT: " + std::to_string(+mmu->is_halted));
 
     draw_text(viewport_width + 150, 0,
-              "IE:   " + to_hex_string(mmu->read_byte(0xFFFF)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFFFF)).to_string() + ")");
+              "IE:   " + to_hex_string(mmu->read_byte(0xFFFF, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFFFF, false)).to_string() + ")");
     draw_text(viewport_width + 150, 20,
-              "IF:   " + to_hex_string(mmu->read_byte(0xFF0F)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFF0F)).to_string() + ")");
+              "IF:   " + to_hex_string(mmu->read_byte(0xFF0F, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFF0F, false)).to_string() + ")");
     draw_text(viewport_width + 150, 40,
-              "LCDC: " + to_hex_string(mmu->read_byte(0xFF40)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFF40)).to_string() + ")");
+              "LCDC: " + to_hex_string(mmu->read_byte(0xFF40, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFF40, false)).to_string() + ")");
     draw_text(viewport_width + 150, 60,
-              "DIV:  " + to_hex_string(mmu->read_byte(0xFF04)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFF04)).to_string() + ")");
+              "DIV:  " + to_hex_string(mmu->read_byte(0xFF04, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFF04, false)).to_string() + ")");
     draw_text(viewport_width + 150, 80,
-              "TIMA: " + to_hex_string(mmu->read_byte(0xFF05)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFF05)).to_string() + ")");
+              "TIMA: " + to_hex_string(mmu->read_byte(0xFF05, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFF05, false)).to_string() + ")");
     draw_text(viewport_width + 150, 100,
-              "TMA:  " + to_hex_string(mmu->read_byte(0xFF06)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFF06)).to_string() + ")");
+              "TMA:  " + to_hex_string(mmu->read_byte(0xFF06, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFF06, false)).to_string() + ")");
     draw_text(viewport_width + 150, 120,
-              "TAC:  " + to_hex_string(mmu->read_byte(0xFF07)) + " (" +
-                  std::bitset<8>(mmu->read_byte(0xFF07)).to_string() + ")");
+              "TAC:  " + to_hex_string(mmu->read_byte(0xFF07, false)) + " (" +
+                  std::bitset<8>(mmu->read_byte(0xFF07, false)).to_string() + ")");
 
     // Draw paused message
     if (this->status->isPaused) {

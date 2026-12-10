@@ -22,10 +22,17 @@ class Joypad {
     MMU* mmu;
     Interrupts* interrupts;
 
-    uint8_t joypad_state;
+    uint8_t joypad_state = 0;
     int joypad_cycles = 0;
 
     void update_joypad_memory();
+
+    // In-game menu
+    void open_menu();
+    void close_menu();
+    void show_message(const std::string& text);
+    void handle_menu_key(SDL_Keycode key);
+    void run_menu_item(int index);
 
    public:
     Joypad(Status* status, Interrupts* interrupts, MMU* mmu);

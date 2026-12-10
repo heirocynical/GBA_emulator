@@ -45,6 +45,7 @@ class Renderer {
     int framerate_time_us = 16742;  // microseconds per frame (1_000_000 / 59.7275 Hz)
     std::chrono::steady_clock::time_point startFrame;
     std::chrono::steady_clock::time_point endFrame;
+    std::chrono::steady_clock::time_point next_frame_time;  // absolute deadline of the next frame
     void check_framerate();
 
     void init_window(float window_width, float window_height);
@@ -53,6 +54,7 @@ class Renderer {
    public:
     Renderer(Status *status, CPU *cpu, PPU *ppu, Registers *registers, Interrupts *interrupts, MMU *mmu);
     void render();
+    void draw_menu();  // in-game menu and on-screen messages, drawn on top of the game
     virtual void init();
     virtual void draw();
 };
