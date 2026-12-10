@@ -14,7 +14,7 @@ void MMU::load_boot_rom(std::string location) {
     DMG_ROM.read((char *)memory, 0x100);
 }
 
-void MMU::load_default_boot_rom() { std::copy(noobboy_boot_rom, noobboy_boot_rom + sizeof(noobboy_boot_rom), memory); }
+void MMU::load_default_boot_rom() { std::copy(gameboy_boot_rom, gameboy_boot_rom + sizeof(gameboy_boot_rom), memory); }
 
 void MMU::save_game_state() { cartridge->write_save_state(); }
 

@@ -22,7 +22,7 @@ void Renderer::init() {
 void Renderer::init_window(float window_width, float window_height) {
     SDL_Init(SDL_INIT_VIDEO);
 
-    SDL_CreateWindowAndRenderer("NoobBoy", window_width * 2, window_height * 2, 0, &this->window, &this->renderer);
+    SDL_CreateWindowAndRenderer("Gameboy", window_width * 2, window_height * 2, 0, &this->window, &this->renderer);
     SDL_SetRenderLogicalPresentation(this->renderer, window_width, window_height,
                                      SDL_LOGICAL_PRESENTATION_INTEGER_SCALE);
     SDL_SetWindowResizable(this->window, false);
