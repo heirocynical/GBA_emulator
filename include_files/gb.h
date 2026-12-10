@@ -1,3 +1,5 @@
+#pragma once
+
 #include "cpu.h"
 #include "ppu.h"
 #include "apu.h"
@@ -41,4 +43,21 @@ class GB {
     bool run_step();
     void run();
     void run_until_next_frame();
+
+    // Restart the game from its ROM (loads the last save, if there is one)
+    void reload();
+
+   private:
+    // Remembered from init() so reload() can rebuild the emulator the same way
+    struct Options {
+        bool no_bootrom = false;
+        std::string bootrom;
+        bool debug = false;
+        bool sound = false;
+        bool headless = false;
+    } opts;
+
+    void build_core(Cartridge *cartridge);
+    void destroy_core();
+    void handle_menu_action();
 };

@@ -131,6 +131,8 @@ class APU {
     int gameboy_ticks = 4 * 1024 * 1024;  // 4194304
     int sample_rate = gameboy_ticks / audio_freq;
 
+    SDL_AudioStream *stream = nullptr;
+
     // Channels
     Square ch1;
     Square ch2;
@@ -139,6 +141,7 @@ class APU {
     Noise ch4;
     // TODO: Remove the headless option
     APU(Status *status, MMU *mmu, bool headless = false);
+    ~APU();
 
     void init_audio();
 

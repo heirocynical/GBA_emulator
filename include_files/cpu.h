@@ -15,6 +15,7 @@ class CPU {
 
    public:
     CPU(Registers *registers, Interrupts *interrupts, Timer *timer, MMU *memory);
+    ~CPU();
 
     void reset();
     void step();

@@ -9,16 +9,32 @@
 APU::APU(Status *status, MMU *mmu, bool headless) {
     this->status = status;
     this->mmu = mmu;
+
+    // Start every channel from a zeroed state (no uninitialised fields)
+    ch1 = Square();
+    ch2 = Square();
+    wave = Wave();
+    noise = Noise();
+    ch4 = Noise();
+
     // TODO: Remove the headless check and just initialise audio correctly
     if (!headless)
         init_audio();
 }
 
+APU::~APU() {
+    // Destroying the stream also closes its device, which stops the audio thread.
+    // This must happen before the MMU the callback reads from is deleted.
+    if (stream)
+        SDL_DestroyAudioStream(stream);
+}
+
 void APU::init_audio() {
     SDL_InitSubSystem(SDL_INIT_AUDIO);
     const SDL_AudioSpec spec = {SDL_AUDIO_U8, 2, audio_freq};
-    SDL_AudioStream *stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, this);
-    SDL_ResumeAudioDevice(SDL_GetAudioStreamDevice(stream));
+    stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, audio_callback, this);
+    if (stream)
+        SDL_ResumeAudioDevice(SDL_GetAudioStreamDevice(stream));
 }
 
 void APU::frame_sequencer_action(FrameSequencer *sequencer) {

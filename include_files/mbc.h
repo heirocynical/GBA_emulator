@@ -12,6 +12,7 @@ class MBC {
 
     MBC(uint8_t *rom);
     MBC(uint8_t *rom, uint8_t *ram, int rom_banks_count, int ram_banks_count);
+    virtual ~MBC() = default;
     virtual uint8_t read_byte(uint16_t address) = 0;
     virtual void write_byte(uint16_t address, uint8_t value) = 0;
 };

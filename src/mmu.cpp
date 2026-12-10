@@ -1,7 +1,10 @@
 #include "mmu.h"
 #include "timer.h"
 
-MMU::MMU(Cartridge *cartridge) { this->cartridge = cartridge; }
+MMU::MMU(Cartridge *cartridge) {
+    this->cartridge = cartridge;
+    std::fill(std::begin(memory), std::end(memory), 0);
+}
 
 void MMU::load_boot_rom(std::string location) {
     std::ifstream DMG_ROM(location, std::ios::binary);

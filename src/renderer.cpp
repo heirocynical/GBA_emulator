@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "menu.h"
 
 Renderer::Renderer(Status *status, CPU *cpu, PPU *gpu, Registers *registers, Interrupts *interrupts, MMU *mmu) {
     this->cpu = cpu;
@@ -60,6 +61,8 @@ void Renderer::render() {
     draw();
 
     SDL_RenderTexture(renderer, viewport_texture, NULL, &this->viewport_rect);
+    if (status->menuOpen)
+        menu_draw(renderer, *status, viewport_rect);
     SDL_RenderPresent(renderer);
 }
 

@@ -40,7 +40,7 @@ class MMU {
         0x3e, 0x01, 0xe0, 0x50};
 
    public:
-    uint8_t memory[0xFFFF];
+    uint8_t memory[0x10000];
     Cartridge *cartridge;
 
     uint8_t joypad = 0xFF;

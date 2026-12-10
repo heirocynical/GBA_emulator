@@ -22,7 +22,7 @@ class Joypad {
     MMU* mmu;
     Interrupts* interrupts;
 
-    uint8_t joypad_state;
+    uint8_t joypad_state = 0;
     int joypad_cycles = 0;
 
     void update_joypad_memory();

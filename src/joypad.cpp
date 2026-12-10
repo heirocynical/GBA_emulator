@@ -1,4 +1,5 @@
 #include "joypad.h"
+#include "menu.h"
 
 Joypad::Joypad(Status* status, Interrupts* interrupts, MMU* mmu) {
     this->interrupts = interrupts;
@@ -19,7 +20,8 @@ void Joypad::update_joypad_memory() {
 
 void Joypad::check(int last_instr_cycles) {
     joypad_cycles += last_instr_cycles;
-    if (!status->isPaused) {
+    // While paused or in the menu we poll on every call so the menu stays responsive
+    if (!status->isPaused && !status->menuOpen) {
         if (joypad_cycles < 65536)
             return;
         joypad_cycles -= 65536;
@@ -29,6 +31,8 @@ void Joypad::check(int last_instr_cycles) {
     while (SDL_PollEvent(&event)){
     switch (event.type) {
         case SDL_EVENT_KEY_UP:
+            if (status->menuOpen)
+                break;
             switch (event.key.key) {
                 case SDLK_RIGHT:
                     key_release(JOYPAD_RIGHT);
@@ -74,6 +78,23 @@ void Joypad::check(int last_instr_cycles) {
             }
             break;
         case SDL_EVENT_KEY_DOWN:
+            // Escape opens / closes the menu
+            if (event.key.key == SDLK_ESCAPE) {
+                if (!event.key.repeat) {
+                    menu_toggle(*status);
+                    if (status->menuOpen) {
+                        // Let go of every button so nothing stays held down behind the menu
+                        mmu->joypad = 0xFF;
+                        joypad_state = 0;
+                    }
+                }
+                break;
+            }
+            // While the menu is open it gets the keys, the game does not
+            if (status->menuOpen) {
+                menu_handle_key(*status, event.key.key, event.key.repeat);
+                break;
+            }
             switch (event.key.key) {
                 case SDLK_RIGHT:
                     key_press(JOYPAD_RIGHT);
@@ -98,9 +119,6 @@ void Joypad::check(int last_instr_cycles) {
                     break;
                 case SDLK_RETURN:
                     key_press(JOYPAD_SELECT);
-                    break;
-                case SDLK_ESCAPE:
-                    status->isRunning = false;
                     break;
             }
             break;
